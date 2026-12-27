@@ -81,15 +81,15 @@
     w.loadCorridor('hervey');
     w.startGame('champion');
     w.openAreWeThereYet();
-    near('stop distance is real', parseInt($('eta-stop-dist').textContent, 10), 88, 15);
+    eq('Kybong is the only planned stop', S().stops.map((x) => x.name), ['Beefy’s Pies, 2028 Old Bruce Hwy, Kybong QLD']);
+    near('stop distance is real', parseInt($('eta-stop-dist').textContent, 10), 169, 6);
     await sleep(50); // wake lock arrives a moment after start
     for (let i = 0; i < 6; i++) w.simAdvanceKm();
     w.openAreWeThereYet();
-    eq('next stop moves on', $('eta-stop-title').textContent, 'Beefy’s Pies, 2028 Old Bruce Hwy, Kybong QLD');
-    near('Kybong stop is at about 170 km', 150 + parseInt($('eta-stop-dist').textContent, 10), 170, 4);
+    near('stop gets closer as you drive', 150 + parseInt($('eta-stop-dist').textContent, 10), 169, 6);
     w.simAdvanceKm();
     w.openAreWeThereYet();
-    eq('Gympie comes after Kybong', $('eta-stop-title').textContent, 'Gympie Goldfields Servo, QLD');
+    eq('passed stop is hidden', $('eta-leg-stop').classList.contains('hidden'), true);
 
     // 6 + 7 stamps, wake lock
     w.executeFinishGame();
