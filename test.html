@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Spotto self-test</title>
+<!-- Run: python -m http.server 8766, then open /test.html. Your saved game is put back at the end. -->
+<pre id="out">running...</pre>
+<script>
+(async () => {
+  const KEY = 'spotto_car_bingo_family_v12';
+  const saved = localStorage.getItem(KEY);
+  // an old cached copy must not be the thing we test
+  for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  for (const k of await caches.keys()) await caches.delete(k);
+
+  const lines = [];
+  const eq = (name, got, want) => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`);
+  };
+  const near = (name, got, want, tol) => eq(`${name} (${got})`, Math.abs(got - want) <= tol, true);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const S = () => JSON.parse(localStorage.getItem(KEY));
+  let frame, w, gps, skew, released;
+
+  async function boot(keep) {
+    if (frame) frame.remove();
+    if (!keep) localStorage.removeItem(KEY);
+    frame = document.createElement('iframe');
+    frame.style.cssText = 'width:375px;height:812px';
+    frame.src = 'index.html?t=' + Math.random();
+    document.body.append(frame);
+    await new Promise((r) => { frame.onload = r; });
+    w = frame.contentWindow;
+    skew = 0;
+    released = 0;
+    const realNow = w.Date.now.bind(w.Date);
+    w.Date.now = () => realNow() + skew;
+    w.confirm = () => true;
+    Object.defineProperty(w.document, 'visibilityState', { value: 'visible' });
+    w.fetch = () => Promise.reject(new Error('dead signal'));
+    Object.defineProperty(w.navigator, 'geolocation', { value: { watchPosition: (cb) => { gps = cb; return 1; }, clearWatch() {} } });
+    Object.defineProperty(w.navigator, 'wakeLock', { value: { request: async () => ({ released: false, release: async () => { released += 1; } }) } });
+  }
+  const $ = (id) => w.document.getElementById(id);
+  const score = () => Number($('hud-score-val').textContent);
+  const fix = (lat, lon, t) => gps({ timestamp: t, coords: { latitude: lat, longitude: lon, accuracy: 10 } });
+  const save = () => w.answerTrivia(9); // any wrong answer writes the game to storage
+
+  try {
+    // 1 GPS gaps
+    await boot();
+    w.loadCorridor('hervey');
+    w.startGame('champion');
+    const t0 = 1e12; // 0 would read as "no time"
+    fix(-27.602, 153.128, t0);
+    fix(-27.0846, 152.951, t0 + 40 * 60e3); // about 60 km in 40 min, phone was locked
+    fix(-20, 150, t0 + 40 * 60e3 + 5000); // about 840 km in 5 s: bad fix
+    save();
+    near('GPS counts a long gap, ignores a bad fix', S().activeGame.kmDriven, 60, 1.5);
+
+    // 4 clock after sleep
+    await boot();
+    w.startGame('segment');
+    skew = 16 * 60e3;
+    await sleep(600);
+    save();
+    near('clock catches up after sleep', S().activeGame.elapsedSecs, 960, 3);
+    eq('segment cleared once', S().activeGame.segmentsCleared, 1);
+
+    // 2 sync with dead signal
+    await boot();
+    w.loadCorridor('hervey');
+    const before = S();
+    await w.syncRouteFromWeb();
+    eq('dead-signal sync keeps route', [S().totalKm, S().waypoints], [before.totalKm, before.waypoints]);
+    w.reverseCurrentRoute();
+    const rev = S();
+    await w.syncRouteFromWeb();
+    eq('same after reversing', [S().totalKm, S().waypoints], [rev.totalKm, rev.waypoints]);
+
+    // 3 real stop
+    w.loadCorridor('hervey');
+    w.startGame('champion');
+    w.openAreWeThereYet();
+    near('stop distance is real', parseInt($('eta-stop-dist').textContent, 10), 88, 15);
+    await sleep(50); // wake lock arrives a moment after start
+    for (let i = 0; i < 6; i++) w.simAdvanceKm();
+    w.openAreWeThereYet();
+    eq('next stop moves on', $('eta-stop-title').textContent, 'Gympie Goldfields Servo, QLD');
+
+    // 6 + 7 stamps, wake lock
+    w.executeFinishGame();
+    eq('no stamp at 150 km', S().passport['Hervey Bay, QLD'] || 0, 0);
+    eq('wake lock released', released, 1);
+    w.exitToMainMenu();
+    w.startGame('champion');
+    for (let i = 0; i < 13; i++) w.simAdvanceKm();
+    w.executeFinishGame();
+    eq('stamp on arrival', S().passport['Hervey Bay, QLD'], 1);
+
+    // 5 trivia after reload
+    await boot();
+    w.startGame('champion');
+    w.setCompanionTab('trivia');
+    const round = () => { const a = score(); for (let i = 0; i < 6; i++) { w.answerTrivia(0); w.nextCompanionCard(); } return score() - a; };
+    const first = round();
+    await boot(true);
+    w.setCompanionTab('trivia');
+    eq('trivia pays once', [first > 0, round()], [true, 0]);
+
+    // 9 joke trophy: the same joke again does not count, and enough jokes exist
+    await boot();
+    w.startGame('champion');
+    for (let i = 0; i < 20; i++) w.revealJokeAnswer();
+    eq('one joke counts once', S().jokesSeen.length, 1);
+    for (const t of ['liquid', 'bluey', 'pokemon', 'stormtrooper', 'preschooler', 'facebook']) {
+      try { w.setTheme(t); } catch (e) {}
+      for (let i = 0; i < 12; i++) { w.revealJokeAnswer(); w.nextCompanionCard(); }
+    }
+    eq(`joke trophy can be won (${S().jokesSeen.length} jokes)`, Boolean(S().trophyCounts.t44), true);
+
+    // undo
+    await boot();
+    w.startGame('champion');
+    eq('undo starts off', $('btn-undo').disabled, true);
+    w.handleSpottoTap('yellow');
+    for (let i = 0; i < 5; i++) w.toggleBingoTile(i); // first row wins a trophy
+    await sleep(50);
+    eq('trophy pop-up shows', $('trophy-pop').classList.contains('hidden'), false);
+    for (let i = 0; i < 5; i++) w.toggleBingoTile(i);
+    const had = S();
+    w.handleSpottoTap('purple');
+    w.toggleBingoTile(0);
+    const tile = S().activeGame.score - had.activeGame.score - 3;
+    w.undoLastTap();
+    const now = S();
+    eq('undo takes back only the tap', now.activeGame.score, had.activeGame.score + tile);
+    eq('undo restores count, set, trophies', [now.activeGame.spottoCount, now.activeGame.rainbow, now.trophyCounts], [had.activeGame.spottoCount, had.activeGame.rainbow, had.trophyCounts]);
+    eq('undo works once', $('btn-undo').disabled, true);
+    w.handleSpottoTap('purple');
+    eq('undone colour can be tapped again', S().activeGame.score, now.activeGame.score + 3);
+    const s0 = S().activeGame.score;
+    w.handleSpottoTap('parked');
+    w.undoLastTap();
+    eq('undo of a wrong call', S().activeGame.score, s0);
+
+    // tap size
+    const small = [...w.document.querySelectorAll('#screen-game button:not(.sim-only)')]
+      .filter((b) => b.offsetParent && (b.offsetHeight < 56 || b.offsetWidth < 56)).map((b) => b.textContent.trim());
+    eq('game buttons are 56px or more', small, []);
+    eq('no sideways scroll', w.document.documentElement.scrollWidth <= 375, true);
+  } catch (e) {
+    lines.push('FAIL crashed: ' + e.stack);
+  }
+
+  if (frame) frame.remove();
+  if (saved === null) localStorage.removeItem(KEY);
+  else localStorage.setItem(KEY, saved);
+  document.getElementById('out').textContent = lines.join('\n') + `\n${lines.some((l) => l.startsWith('FAIL')) ? 'FAILED' : 'ALL PASS'}`;
+})();
+</script>
