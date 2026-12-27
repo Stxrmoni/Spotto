@@ -85,11 +85,15 @@
     await sleep(50); // wake lock arrives a moment after start
     for (let i = 0; i < 6; i++) w.simAdvanceKm();
     w.openAreWeThereYet();
-    eq('next stop moves on', $('eta-stop-title').textContent, 'Gympie Goldfields Servo, QLD');
+    eq('next stop moves on', $('eta-stop-title').textContent, 'Beefy’s Pies, 2028 Old Bruce Hwy, Kybong QLD');
+    near('Kybong stop is at about 170 km', 150 + parseInt($('eta-stop-dist').textContent, 10), 170, 4);
+    w.simAdvanceKm();
+    w.openAreWeThereYet();
+    eq('Gympie comes after Kybong', $('eta-stop-title').textContent, 'Gympie Goldfields Servo, QLD');
 
     // 6 + 7 stamps, wake lock
     w.executeFinishGame();
-    eq('no stamp at 150 km', S().passport['Hervey Bay, QLD'] || 0, 0);
+    eq('no stamp part way', S().passport['Hervey Bay, QLD'] || 0, 0);
     eq('wake lock released', released, 1);
     w.exitToMainMenu();
     w.startGame('champion');

@@ -1576,7 +1576,7 @@
               <strong id="menu-route-headline" style="font-size: 14px;">Rochedale South, QLD → Hervey Bay, QLD</strong>
               <span id="menu-route-badge" class="badge-pill">310 KM • ~3h 35m</span>
             </div>
-            <p id="menu-route-subline" style="font-size: 12px; color: #475569;">2 Planned Stops • 6 Synced Towns, Rivers &amp; Landmarks</p>
+            <p id="menu-route-subline" style="font-size: 12px; color: #475569;">3 Planned Stops • 6 Synced Towns, Rivers &amp; Landmarks</p>
           </div>
 
           <div class="stack-buttons">
@@ -2184,6 +2184,7 @@
           totalMins: 215,
           stops: [
             { name: 'Glass House Mountains Lookout, QLD', lat: -26.898, lon: 152.944 },
+            { name: 'Beefy’s Pies, 2028 Old Bruce Hwy, Kybong QLD', lat: -26.3421, lon: 152.7306 },
             { name: 'Gympie Goldfields Servo, QLD', lat: -26.189, lon: 152.665 }
           ],
           waypoints: [
@@ -2856,10 +2857,7 @@
           destCoords: { lat: -25.2882, lon: 152.8357 },
           totalKm: 310,
           totalMins: 215,
-          stops: [
-            { name: 'Glass House Mountains Lookout, QLD', lat: -26.898, lon: 152.944 },
-            { name: 'Gympie Goldfields Servo, QLD', lat: -26.189, lon: 152.665 }
-          ],
+          stops: CORRIDORS.hervey.stops.map((st) => ({ ...st })),
           waypoints: CORRIDORS.hervey.waypoints,
           routeSynced: true,
           routeFor: 'Rochedale South, QLD->Hervey Bay, QLD', // the trip that totalKm + waypoints describe
