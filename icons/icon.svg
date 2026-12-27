@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source for the PNG icons. Car and star stay inside the middle 80% circle, so round phone icons don't crop them. -->
+  <rect width="512" height="512" fill="#0f172a"/>
+  <!-- Bingo tiles in Spotto colours -->
+  <rect x="-40" y="-40" width="288" height="288" rx="34" fill="#f472b6"/>
+  <rect x="264" y="-40" width="288" height="288" rx="34" fill="#a78bfa"/>
+  <rect x="-40" y="264" width="288" height="288" rx="34" fill="#4ade80"/>
+  <rect x="264" y="264" width="288" height="288" rx="34" fill="#38bdf8"/>
+  <!-- yellow car, front on -->
+  <g stroke="#0f172a" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="122" y="342" width="58" height="68" rx="16" fill="#0f172a"/>
+    <rect x="332" y="342" width="58" height="68" rx="16" fill="#0f172a"/>
+    <rect x="82" y="222" width="44" height="32" rx="14" fill="#facc15"/>
+    <rect x="386" y="222" width="44" height="32" rx="14" fill="#facc15"/>
+    <path d="M136 258 L166 160 Q172 140 194 140 H318 Q340 140 346 160 L376 258 Z" fill="#facc15"/>
+    <path d="M168 246 L190 176 Q193 168 202 168 H310 Q319 168 322 176 L344 246 Z" fill="#e0f2fe"/>
+    <rect x="104" y="246" width="304" height="122" rx="38" fill="#facc15"/>
+    <circle cx="154" cy="302" r="25" fill="#ffffff"/>
+    <circle cx="358" cy="302" r="25" fill="#ffffff"/>
+    <path d="M216 326 Q256 352 296 326" fill="none"/>
+  </g>
+  <!-- Bingo star -->
+  <circle cx="362" cy="142" r="56" fill="#ffffff" stroke="#0f172a" stroke-width="14"/>
+  <path d="M362 104 L373.200 126.600 L398.100 130.300 L380.100 147.900 L384.300 172.700 L362 161 L339.700 172.700 L343.900 147.900 L325.900 130.300 L350.800 126.600 Z" fill="#f59e0b" stroke="#f59e0b" stroke-width="6" stroke-linejoin="round"/>
+</svg>
