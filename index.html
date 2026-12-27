@@ -1463,6 +1463,8 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
+      max-height: 320px;
+      overflow-y: auto;
     }
 
     .synced-chip {
@@ -1503,6 +1505,10 @@
       border-color: #0f172a;
       font-size: 16px;
       padding: 12px 20px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .confetti-bit { display: none; }
     }
     /* 56px minimum tap targets: the car is moving */
     .round-btn, .seg-btn, .tab-pill, .nav-wide-btn, .trivia-opt, .full-width-btn, .child-pill-btn, .hud-btn:not(.sim-only) {
@@ -1999,6 +2005,18 @@
         </button>
         <button type="button" class="full-width-btn btn-primary-full tactile-btn" onclick="confirmFinishStep(2)">
           🏁 Finish Game
+        </button>
+        <button id="btn-clear-route" type="button" class="full-width-btn btn-neutral-full tactile-btn" onclick="confirmFinishStep(4)">
+          🧹 Clear Old Landmarks
+        </button>
+      </div>
+
+      <div id="pause-view-4" class="hidden" style="flex-direction: column; gap: 12px;">
+        <p style="font-size: 13px;">Your score, Bingo board, planned stops and distance stay. Sync Route adds landmarks again, but needs internet.</p>
+        <button id="btn-clear-passed" type="button" class="full-width-btn btn-secondary-full tactile-btn" onclick="clearLandmarks(false)"></button>
+        <button id="btn-clear-all" type="button" class="full-width-btn btn-danger-full tactile-btn" onclick="clearLandmarks(true)"></button>
+        <button type="button" class="full-width-btn btn-neutral-full tactile-btn" onclick="confirmFinishStep(1)">
+          ‹ Back
         </button>
       </div>
 
@@ -2914,6 +2932,16 @@
           .replace(/"/g, '&quot;');
       }
 
+      // Fisher-Yates: every order is equally likely (sorting by a random number is not fair)
+      function shuffled(list) {
+        const out = [...list];
+        for (let i = out.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [out[i], out[j]] = [out[j], out[i]];
+        }
+        return out;
+      }
+
       function haversineKm(lat1, lon1, lat2, lon2) {
         const R = 6371;
         const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -2944,8 +2972,9 @@
           const osc = audioCtx.createOscillator();
           const gain = audioCtx.createGain();
           osc.type = 'triangle';
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.14 * vol, audioCtx.currentTime);
+          // small random changes, so repeated taps don't sound like one looped clip
+          osc.frequency.value = freq * (0.97 + Math.random() * 0.06);
+          gain.gain.setValueAtTime(0.14 * vol * (0.85 + Math.random() * 0.15), audioCtx.currentTime);
           gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
           osc.connect(gain);
           gain.connect(audioCtx.destination);
@@ -3234,7 +3263,7 @@
         for (let i = 0; i < OVERPASS_MIRRORS.length; i++) {
           const mirror = OVERPASS_MIRRORS[i];
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 9000);
+          const timer = setTimeout(() => ctrl.abort(), 16000);
           try {
             const res = await fetch(mirror, {
               method: 'POST',
@@ -3257,7 +3286,10 @@
         return [];
       }
 
+      const MAX_LANDMARKS = 60;
+
       window.syncRouteFromWeb = async function () {
+        const tripAtStart = `${state.origin}->${state.dest}`;
         const btn = document.getElementById('btn-sync-route');
         const statusPill = document.getElementById('route-sync-status-pill');
         if (btn) {
@@ -3316,30 +3348,43 @@
           // no answer, but we already hold real data for this trip: keep it, don't swap in a guess
           if (!gotRoute && state.routeFor === routeKey) throw new Error('no route data');
 
-          const sampleCount = Math.min(6, Math.max(2, routePoints.length));
+          // ten spots spread along the road, moved a little each time so every sync can find new places
+          const sampleCount = 10;
           const samples = [];
           for (let i = 0; i < sampleCount; i++) {
-            const idx = Math.min(
-              routePoints.length - 1,
-              Math.floor((i / Math.max(1, sampleCount - 1)) * (routePoints.length - 1))
-            );
-            const [lon, lat] = routePoints[idx];
-            const frac = i / Math.max(1, sampleCount - 1);
-            samples.push({ lat, lon, estKm: Math.max(5, Math.round(frac * totalKm)) });
+            const at = ((i + Math.random()) / sampleCount) * (routePoints.length - 1);
+            const [lonA, latA] = routePoints[Math.floor(at)];
+            const [lonB, latB] = routePoints[Math.ceil(at)];
+            const f = at % 1;
+            samples.push({ lat: latA + (latB - latA) * f, lon: lonA + (lonB - lonA) * f });
           }
 
-          const aroundClauses = samples.map((s) => `
-            node(around:12000,${s.lat.toFixed(4)},${s.lon.toFixed(4)})["place"~"^(city|town|suburb|village)$"]["name"];
-            way(around:8000,${s.lat.toFixed(4)},${s.lon.toFixed(4)})["waterway"="river"]["name"];
-            node(around:15000,${s.lat.toFixed(4)},${s.lon.toFixed(4)})["natural"="peak"]["name"];
-            node(around:12000,${s.lat.toFixed(4)},${s.lon.toFixed(4)})["tourism"~"^(attraction|viewpoint|museum)$"]["name"];
-          `).join('');
+          // a limit per kind and spot, so one big city can't crowd out rivers and mountains
+          const finds = samples.map((s) => {
+            const at = `${s.lat.toFixed(4)},${s.lon.toFixed(4)}`;
+            return `
+            node(around:12000,${at})["place"~"^(city|town|suburb|village)$"]["name"];out 4;
+            way(around:8000,${at})["waterway"="river"]["name"];out center 4;
+            node(around:15000,${at})["natural"="peak"]["name"];out 3;
+            node(around:12000,${at})["tourism"~"^(attraction|viewpoint|museum)$"]["name"];out 4;`;
+          }).join('');
 
-          const overpassQL = `[out:json][timeout:8];(${aroundClauses});out center 45;`;
+          const overpassQL = `[out:json][timeout:15];${finds}`;
           const elements = await queryOverpassWithMirrors(overpassQL);
+          // another trip was picked while we waited: these results are not for it
+          if (`${state.origin}->${state.dest}` !== tripAtStart) throw new Error('trip changed');
+
+          // same trip: keep the landmarks we have and add to them; a new trip starts a fresh list
+          const destShort = state.dest.split(',')[0].trim();
+          const isDest = (w) => w.kind === 'Destination' || w.name.toLowerCase() === destShort.toLowerCase();
+          const current = state.routeFor === routeKey && state.totalKm > 0
+            ? state.waypoints.map((w) => ({ ...w, km: Math.round((w.km * totalKm) / state.totalKm) }))
+            : [];
+          const spaced = current.filter((w) => !isDest(w));
+          const keptCount = spaced.length;
 
           const discovered = [];
-          const seenNames = new Set();
+          const seenNames = new Set([destShort, ...spaced.map((w) => w.name)].map((n) => n.toLowerCase()));
 
           elements.forEach((el) => {
             const tags = el.tags || {};
@@ -3374,7 +3419,7 @@
             });
           });
 
-          if (discovered.length < 3) {
+          if (discovered.length < 3 && !keptCount) {
             AU_PLACES.forEach((p) => {
               if (seenNames.has(p.name.toLowerCase())) return;
               const dStart = haversineKm(o.lat, o.lon, p.lat, p.lon);
@@ -3394,25 +3439,17 @@
             });
           }
 
-          discovered.sort((a, b) => a.km - b.km);
-          let spaced = [];
-          let lastKm = -10;
-          discovered.forEach((wp) => {
-            if (wp.km - lastKm >= 5 && spaced.length < 14) {
-              spaced.push(wp);
-              lastKm = wp.km;
-            }
+          // shuffled, so the limit fills evenly along the road and not only near the start
+          const minGap = Math.max(1, totalKm / 150); // about 2 km apart on a 310 km trip
+          const drivenKm = state.activeGame ? state.activeGame.kmDriven || 0 : -1;
+          shuffled(discovered).forEach((wp) => {
+            if (spaced.length >= MAX_LANDMARKS || wp.km <= drivenKm) return;
+            if (spaced.every((w) => Math.abs(w.km - wp.km) >= minGap)) spaced.push(wp);
           });
-
-          const destShort = state.dest.split(',')[0].trim();
-          if (!spaced.some((w) => w.name.toLowerCase() === destShort.toLowerCase())) {
-            spaced.push({ name: destShort, kind: 'Destination', icon: '🏁', km: totalKm, wiki: state.dest });
-          }
-
-          // landmark servers down: keep the landmarks we have, stretched to the new distance
-          if (!elements.length && state.routeFor === routeKey && state.totalKm > 0) {
-            spaced = state.waypoints.map((w) => ({ ...w, km: Math.round((w.km * totalKm) / state.totalKm) }));
-          }
+          const added = spaced.length - keptCount;
+          spaced.sort((a, b) => a.km - b.km);
+          const destWp = current.find(isDest) || { name: destShort, kind: 'Destination', icon: '🏁', wiki: state.dest };
+          spaced.push({ ...destWp, km: totalKm });
 
           state.totalKm = totalKm;
           state.totalMins = totalMins;
@@ -3432,7 +3469,8 @@
           renderMainMenuRouteSummary();
           playTone(760, 0.12);
           showToast(gotRoute
-            ? `✅ Synced ${spaced.length} towns, rivers & landmarks!`
+            ? !elements.length ? '⚠️ Distance synced, but landmark servers are busy. Try again soon'
+              : `✅ ${added ? `Added ${added} new` : 'No new'} landmarks • ${spaced.length} total`
             : '📴 No signal — using a rough guess. Sync again later');
         } catch (err) {
           showToast('⚠️ Sync failed — your current route is unchanged');
@@ -3746,7 +3784,7 @@
         const grid = document.getElementById('recent-trophies-grid');
         const recent = (state.recentTrophies || []).slice(0, 4);
         if (!recent.length) {
-          grid.innerHTML = '<div class="trophy-rule">No trophies yet — start a trip to earn your first!</div>';
+          grid.innerHTML = '<div class="card-sub">No trophies yet — start a trip to earn your first!</div>';
           return;
         }
         grid.innerHTML = recent.map((id) => {
@@ -4013,9 +4051,13 @@
         document.getElementById('corridor-rem-text').textContent = `${hrs > 0 ? hrs + 'h ' : ''}${mins}m • ${remKm} km ›`;
         document.getElementById('corridor-fill-bar').style.width = `${Math.min(100, Math.max(6, Math.round((driven / total) * 100)))}%`;
 
+        // the landmarks nearest one third and two thirds of the way
+        const between = wps.filter((w) => w.km < total);
+        const middle = [...new Set([1 / 3, 2 / 3].map((f) =>
+          [...between].sort((a, b) => Math.abs(a.km - total * f) - Math.abs(b.km - total * f))[0]))].filter(Boolean);
         const labels = [
           state.origin.split(',')[0],
-          ...wps.slice(0, 2).map((w) => w.name),
+          ...middle.map((w) => w.name),
           state.dest.split(',')[0]
         ];
         document.getElementById('corridor-town-row').innerHTML = labels.map((l) => `<span>${esc(l)}</span>`).join('');
@@ -4184,7 +4226,7 @@
         state.activeGame.granted = (state.activeGame.granted || []).filter((id) => !BOARD_TROPHIES.includes(id));
         if (state.theme === 'preschooler') {
           initPreschoolerImages();
-          state.activeGame.bingoTiles = [...PRESCHOOLER_ITEMS].sort(() => Math.random() - 0.5).slice(0, 9);
+          state.activeGame.bingoTiles = shuffled(PRESCHOOLER_ITEMS).slice(0, 9);
           state.activeGame.bingoMarked = [];
           state.activeGame.bingoLines = 0;
           state.activeGame.preschoolerWon = false;
@@ -4193,12 +4235,14 @@
         const sz = state.gridSize === 5 ? 5 : 4;
         const total = sz * sz;
 
-        const syncedTiles = (state.waypoints || []).slice(0, 5).map((w) => ({
+        // five landmarks still ahead, from anywhere on the trip
+        const ahead = (state.waypoints || []).filter((w) => w.km > (state.activeGame.kmDriven || 0));
+        const syncedTiles = shuffled(ahead).slice(0, 5).map((w) => ({
           label: w.name,
           icon: w.icon || '📍'
         }));
-        const genericPool = [...BINGO_ITEMS].sort(() => Math.random() - 0.5);
-        const combinedPool = [...syncedTiles, ...genericPool].sort(() => Math.random() - 0.5);
+        const genericPool = shuffled(BINGO_ITEMS);
+        const combinedPool = shuffled([...syncedTiles, ...genericPool]);
 
         const tiles = [];
         for (let i = 0; i < total; i++) {
@@ -4382,7 +4426,7 @@
         triviaIdx = ((index % TRIVIA_LIST.length) + TRIVIA_LIST.length) % TRIVIA_LIST.length;
         // already answered this trip? keep the answer so swiping back can't re-score it
         triviaAnswered = state.activeGame?.triviaAnswers?.[triviaIdx] ?? null;
-        triviaOrder = [0, 1, 2].sort(() => Math.random() - 0.5);
+        triviaOrder = shuffled([0, 1, 2]);
       }
 
       async function loadWaypointWiki() {
@@ -4612,18 +4656,53 @@
         if (!state.activeGame) return;
         document.getElementById('pause-stats-line').textContent =
           `Trip Score: ${state.activeGame.score} PTS • Spotto Sightings: ${state.activeGame.spottoCount}`;
+        document.getElementById('btn-clear-route').classList.toggle('hidden', state.corridorId === 'justdrive');
         window.confirmFinishStep(1);
         document.getElementById('modal-pause').classList.remove('hidden');
         syncBodyModalScrollLock();
       };
 
       window.confirmFinishStep = function (step) {
-        document.getElementById('pause-step-tag').textContent = `Step ${step}`;
-        document.getElementById('pause-view-1').classList.toggle('hidden', step !== 1);
-        document.getElementById('pause-view-2').classList.toggle('hidden', step !== 2);
-        document.getElementById('pause-view-2').style.display = step === 2 ? 'flex' : 'none';
-        document.getElementById('pause-view-3').classList.toggle('hidden', step !== 3);
-        document.getElementById('pause-view-3').style.display = step === 3 ? 'flex' : 'none';
+        document.getElementById('pause-step-tag').textContent = step === 4 ? 'Landmarks' : `Step ${step}`;
+        [1, 2, 3, 4].forEach((n) => {
+          const view = document.getElementById(`pause-view-${n}`);
+          view.classList.toggle('hidden', step !== n);
+          if (n > 1) view.style.display = step === n ? 'flex' : 'none';
+        });
+        if (step === 4) renderClearButtons();
+      };
+
+      // the last landmark is the destination: it always stays
+      function clearableLandmarks(all) {
+        const driven = state.activeGame ? state.activeGame.kmDriven || 0 : 0;
+        return (state.waypoints || []).slice(0, -1).filter((w) => all || w.km <= driven);
+      }
+
+      function renderClearButtons() {
+        [['btn-clear-passed', false, '✅ Remove Passed'], ['btn-clear-all', true, '🧹 Remove All']].forEach(([id, all, label]) => {
+          const n = clearableLandmarks(all).length;
+          const btn = document.getElementById(id);
+          const noSignal = all && !navigator.onLine; // could not be synced back on the road
+          btn.textContent = noSignal ? '📴 Remove All needs signal' : `${label} (${n})`;
+          btn.disabled = !n || noSignal;
+        });
+      }
+
+      window.clearLandmarks = function (all) {
+        const g = state.activeGame;
+        const gone = clearableLandmarks(all);
+        if (!g || !gone.length) return;
+        // passed landmarks still count for trip trophies at the finish
+        g.passedLandmarks = [...(g.passedLandmarks || []), ...gone.filter((w) => w.km <= (g.kmDriven || 0))];
+        state.waypoints = state.waypoints.filter((w) => !gone.includes(w));
+        if (all) state.routeSynced = false;
+        wikiIdx = 0;
+        saveState();
+        loadWaypointWiki();
+        renderActiveGame();
+        renderMainMenuRouteSummary();
+        renderClearButtons();
+        showToast(`🧹 ${gone.length} landmarks removed`);
       };
 
       window.executeFinishGame = function () {
@@ -4660,7 +4739,7 @@
           const driven = g.kmDriven || 0;
           if (driven >= 100) grantTrophy('t31');
           if (driven >= 250) grantTrophy('t32');
-          const passed = (state.waypoints || []).filter((w) => w.km <= driven && w.kind !== 'Destination');
+          const passed = [...(g.passedLandmarks || []), ...(state.waypoints || []).filter((w) => w.km <= driven && w.kind !== 'Destination')];
           const kinds = (k) => passed.filter((w) => w.kind === k).length;
           if (passed.length >= 5) grantTrophy('t23');
           if (kinds('River') >= 3) grantTrophy('t22');

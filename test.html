@@ -143,6 +143,73 @@
     w.undoLastTap();
     eq('undo of a wrong call', S().activeGame.score, s0);
 
+    // sync adds landmarks, with pretend map servers: a straight road and new places on every call
+    await boot();
+    w.loadCorridor('hervey');
+    let batch = 0;
+    w.fetch = async (url, opts) => {
+      const json = (o) => new Response(JSON.stringify(o), { status: 200 });
+      if (String(url).includes('osrm')) return json({ routes: [{ distance: 310000, duration: 12900, geometry: { coordinates: [[153.128, -27.602], [152.8357, -25.2882]] } }] });
+      if (!opts) throw new Error('no wiki');
+      batch += 1;
+      return json({ elements: Array.from({ length: 30 }, (_, i) => ({ lat: -27.5 + i * 0.075 + batch * 0.024, lon: 152.98, tags: { name: `Place ${batch}-${i}`, place: 'town' } })) });
+    };
+    const names = () => S().waypoints.map((x) => x.name);
+    const orig = names();
+    await w.syncRouteFromWeb();
+    const one = names();
+    await w.syncRouteFromWeb();
+    const two = names();
+    eq('sync keeps old landmarks', orig.every((n) => one.includes(n)) && one.every((n) => two.includes(n)), true);
+    eq(`every sync adds more (${orig.length}, ${one.length}, ${two.length})`, orig.length < one.length && one.length < two.length, true);
+    for (let i = 0; i < 6; i++) await w.syncRouteFromWeb();
+    const kms = S().waypoints.map((x) => x.km);
+    eq(`list stops at 60 + destination (${kms.length})`, kms.length <= 61 && new Set(names()).size === kms.length, true);
+    eq('in order, destination last', [kms.every((k, i) => !i || k >= kms[i - 1]), names().at(-1)], [true, 'Hervey Bay']);
+    eq('far half of the trip gets landmarks too', kms.filter((k) => k > 155).length > 15, true);
+
+    // clear old landmarks from the pause menu
+    w.startGame('champion');
+    const places = new Set(names());
+    eq('5 landmarks at most on the Bingo board', S().activeGame.bingoTiles.filter((t) => places.has(t.label)).length <= 5, true);
+    for (let i = 0; i < 6; i++) w.simAdvanceKm();
+    w.openPauseModal();
+    w.confirmFinishStep(4);
+    w.clearLandmarks(false);
+    eq('remove passed leaves only what is ahead', S().waypoints.every((x) => x.km > 150), true);
+    await w.syncRouteFromWeb();
+    eq('sync on the road does not bring passed ones back', S().waypoints.every((x) => x.km > 150), true);
+    const kept = S();
+    w.clearLandmarks(true);
+    eq('remove all keeps destination, stops, distance, score, board', [names(), S().stops, S().totalKm, S().activeGame.score, S().activeGame.bingoTiles], [['Hervey Bay'], kept.stops, kept.totalKm, kept.activeGame.score, kept.activeGame.bingoTiles]);
+    eq('clear buttons turn off when empty', [$('btn-clear-passed').disabled, $('btn-clear-all').disabled], [true, true]);
+    w.executeFinishGame();
+    eq('cleared landmarks still count for trophies', S().trophyCounts.t23, 1);
+
+    // landmark servers busy: say so
+    const mapFetch = w.fetch;
+    w.loadCorridor('hervey');
+    w.fetch = (url, opts) => (opts && opts.method === 'POST' ? Promise.reject(new Error('busy')) : mapFetch(url, opts));
+    await w.syncRouteFromWeb();
+    eq('busy landmark servers are reported', [/busy/.test($('toast-box').textContent), names()], [true, orig]);
+
+    // picking another trip while a sync is running must not mix the two
+    w.fetch = async (url, opts) => { await sleep(60); return mapFetch(url, opts); };
+    const running = w.syncRouteFromWeb();
+    w.loadCorridor('sunshine');
+    const other = names();
+    await running;
+    eq('a late sync leaves the new trip alone', [names(), S().totalKm], [other, 115]);
+
+    // no signal: landmarks could not be synced back, so Remove All is off
+    w.startGame('champion');
+    Object.defineProperty(w.navigator, 'onLine', { value: false, configurable: true });
+    w.openPauseModal();
+    w.confirmFinishStep(4);
+    eq('Remove All is off without signal', $('btn-clear-all').disabled, true);
+    await boot();
+    w.startGame('champion');
+
     // luxury themes: every text on the menu, game and settings reads at 4.5:1 or better
     const rgb = (c) => (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number);
     const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
