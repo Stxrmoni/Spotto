@@ -143,6 +143,41 @@
     w.undoLastTap();
     eq('undo of a wrong call', S().activeGame.score, s0);
 
+    // luxury themes: every text on the menu, game and settings reads at 4.5:1 or better
+    const rgb = (c) => (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number);
+    const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const dim = () => [...w.document.querySelectorAll('#app-shell *, #modal-profile *')].filter((el) => {
+      if (!el.offsetParent || el.closest(':disabled, .theme-option-card') || ![...el.childNodes].some((n) => n.nodeType === 3 && /[\w]/.test(n.data))) return false;
+      let bg = el;
+      let alpha = 1;
+      while (bg) {
+        const cs = w.getComputedStyle(bg);
+        alpha *= Number(cs.opacity);
+        if (cs.backgroundImage !== 'none') return false; // gradients are checked by eye
+        if ((rgb(cs.backgroundColor)[3] ?? 1) > 0.8) break; // the points badges are 84% solid
+        bg = bg.parentElement;
+      }
+      if (!bg) return false;
+      const back = rgb(w.getComputedStyle(bg).backgroundColor);
+      const front = rgb(w.getComputedStyle(el).color).slice(0, 3).map((v, i) => v * alpha + back[i] * (1 - alpha));
+      const [hi, lo] = [lum(front), lum(back)].sort((a, b) => b - a);
+      return (hi + 0.05) / (lo + 0.05) < 4.5;
+    }).map((el) => el.textContent.trim().slice(0, 30));
+    for (const t of ['emerald', 'burgundy', 'pearl']) {
+      w.setTheme(t);
+      w.openProfileModal();
+      await sleep(250); // colours fade in
+      const bad = dim();
+      w.closeModal('modal-profile');
+      const game = $('screen-game');
+      game.classList.remove('active');
+      $('screen-menu').classList.add('active');
+      bad.push(...dim());
+      $('screen-menu').classList.remove('active');
+      game.classList.add('active');
+      eq(`${t} text is easy to read`, [S().theme, bad], [t, []]);
+    }
+
     // tap size
     const small = [...w.document.querySelectorAll('#screen-game button:not(.sim-only)')]
       .filter((b) => b.offsetParent && (b.offsetHeight < 56 || b.offsetWidth < 56)).map((b) => b.textContent.trim());

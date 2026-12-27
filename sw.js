@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever you change any file below.
-const VERSION = 'spotto-v2';
+const VERSION = 'spotto-v3';
 const SHELL = [
   './',
   './index.html',

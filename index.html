@@ -14,7 +14,7 @@
   <title>Spotto &amp; Car Bingo: Aussie Road-Trip Edition</title>
   <style>
     /* =========================================================================
-       1. PURE CSS DESIGN TOKENS & ALL 6 EXPLICIT FAMILY THEMES
+       1. PURE CSS DESIGN TOKENS & ALL 9 EXPLICIT FAMILY THEMES
        ========================================================================= */
     :root,
     html[data-theme="liquid"],
@@ -195,6 +195,112 @@
       --radius-btn: 22px;
       --font-heading: 'Avenir Next Rounded', 'Trebuchet MS', system-ui, sans-serif;
     }
+
+    /* 7. EMERALD & GOLD: 60% deep emerald (page, cards), 30% ivory (controls, marked tiles), 10% gold (accent) */
+    html[data-theme="emerald"],
+    #app-shell[data-theme="emerald"] {
+      --bg-app: linear-gradient(180deg, #0f3b30 0%, #0a2a22 100%);
+      --header-bg: #0a2a22;
+      --header-ink: #f7f0df;
+      --surface: #124438;
+      --surface-solid: #f7f0df;
+      --surface-alt: #0d352b;
+      --ink: #f3ead6;
+      --ink-muted: #cfd8c6;
+      --accent: #d4af37;
+      --accent-ink: #0a2a22;
+      --secondary: #1f6351;
+      --secondary-ink: #f7f0df;
+      --border-main: #8d7a37;
+      --border-strong: #b8973a;
+      --tile-bg: #1a5445;
+      --tile-marked: #f7f0df;
+      --tile-marked-ink: #0a2a22;
+      --glass-blur: none;
+      --specular: none;
+      --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.32);
+      --radius-card: 18px;
+      --radius-btn: 14px;
+      --font-heading: 'Bodoni 72', Didot, Georgia, serif;
+    }
+
+    /* 8. BURGUNDY & ROSE GOLD: 60% burgundy (page, cards), 30% blush cream (controls, marked tiles), 10% rose gold (accent) */
+    html[data-theme="burgundy"],
+    #app-shell[data-theme="burgundy"] {
+      --bg-app: linear-gradient(180deg, #4a1022 0%, #330a17 100%);
+      --header-bg: #330a17;
+      --header-ink: #faeee8;
+      --surface: #561629;
+      --surface-solid: #faeee8;
+      --surface-alt: #410e1e;
+      --ink: #f8e6df;
+      --ink-muted: #e0bfb7;
+      --accent: #e0a48f;
+      --accent-ink: #330a17;
+      --secondary: #7a2a40;
+      --secondary-ink: #faeee8;
+      --border-main: #94594f;
+      --border-strong: #c08371;
+      --tile-bg: #6a2036;
+      --tile-marked: #faeee8;
+      --tile-marked-ink: #330a17;
+      --glass-blur: none;
+      --specular: none;
+      --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.32);
+      --radius-card: 18px;
+      --radius-btn: 14px;
+      --font-heading: 'Bodoni 72', Didot, Georgia, serif;
+    }
+
+    /* 9. PEARL & BRONZE: 60% pearl (page, cards), 30% mocha and sand (header, tiles, second buttons), 10% bronze (accent) */
+    html[data-theme="pearl"],
+    #app-shell[data-theme="pearl"] {
+      --bg-app: linear-gradient(180deg, #f3ecdf 0%, #e9dfcd 100%);
+      --header-bg: #4b382b;
+      --header-ink: #fffaf0;
+      --surface: #faf5ea;
+      --surface-solid: #fffdf8;
+      --surface-alt: #e6d8c3;
+      --ink: #33251b;
+      --ink-muted: #6b5442;
+      --accent: #8f5a26;
+      --accent-ink: #fffaf0;
+      --secondary: #6b4f3c;
+      --secondary-ink: #fffaf0;
+      --border-main: #d3bf9f;
+      --border-strong: #b79a72;
+      --tile-bg: #e6d8c3;
+      --tile-marked: #4b382b;
+      --tile-marked-ink: #fffaf0;
+      --glass-blur: none;
+      --specular: none;
+      --shadow-card: 0 8px 20px rgba(75, 56, 43, 0.16);
+      --radius-card: 18px;
+      --radius-btn: 14px;
+      --font-heading: 'Bodoni 72', Didot, Georgia, serif;
+    }
+
+    /* luxury themes: keep the navy/yellow chips and dark track inside the 60/30/10 palette */
+    html:is([data-theme="emerald"], [data-theme="burgundy"], [data-theme="pearl"]) :is(.score-pill, .count-tag, .trophy-repeat, .toast-box) {
+      background: var(--accent-ink);
+      color: var(--accent);
+    }
+    html:is([data-theme="emerald"], [data-theme="burgundy"], [data-theme="pearl"]) .toast-box { border-color: var(--accent); }
+    html:is([data-theme="emerald"], [data-theme="burgundy"], [data-theme="pearl"]) .trophy-pop {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent-ink);
+    }
+    html:is([data-theme="emerald"], [data-theme="burgundy"], [data-theme="pearl"]) .nav-wide-btn.next {
+      background: var(--secondary);
+      color: var(--secondary-ink);
+    }
+    /* pop-up panels are ivory in every theme, so their text must be dark */
+    html:is([data-theme="emerald"], [data-theme="burgundy"]) .modal-panel {
+      --ink: var(--accent-ink);
+      --ink-muted: var(--accent-ink);
+    }
+    html:is([data-theme="emerald"], [data-theme="burgundy"]) .corridor-track { background: rgba(255, 255, 255, 0.2); }
 
     /* =========================================================================
        2. RESET, SCROLLING ARCHITECTURE & EDGE-TO-EDGE BUTTONS
@@ -1807,6 +1913,30 @@
           <span class="badge-pill" id="badge-theme-liquid">✓ Active</span>
         </button>
 
+        <button id="theme-card-emerald" type="button" class="theme-option-card tactile-btn" style="background: linear-gradient(100deg, #0a2a22 0%, #124438 76%, #f7f0df 76%, #f7f0df 93%, #d4af37 93%); color: #f7f0df; border-color: #d4af37;" onclick="setTheme('emerald')">
+          <div>
+            <div style="font-size: 16px;">💎 Emerald &amp; Gold</div>
+            <div style="font-size: 11px;">Deep green, ivory &amp; gold</div>
+          </div>
+          <span class="badge-pill" id="badge-theme-emerald">Select</span>
+        </button>
+
+        <button id="theme-card-burgundy" type="button" class="theme-option-card tactile-btn" style="background: linear-gradient(100deg, #330a17 0%, #561629 76%, #faeee8 76%, #faeee8 93%, #e0a48f 93%); color: #faeee8; border-color: #e0a48f;" onclick="setTheme('burgundy')">
+          <div>
+            <div style="font-size: 16px;">🌹 Burgundy &amp; Rose Gold</div>
+            <div style="font-size: 11px;">Wine red, blush &amp; rose gold</div>
+          </div>
+          <span class="badge-pill" id="badge-theme-burgundy">Select</span>
+        </button>
+
+        <button id="theme-card-pearl" type="button" class="theme-option-card tactile-btn" style="background: linear-gradient(100deg, #faf5ea 0%, #f3ecdf 76%, #6b4f3c 76%, #6b4f3c 93%, #8f5a26 93%); color: #33251b; border-color: #8f5a26;" onclick="setTheme('pearl')">
+          <div>
+            <div style="font-size: 16px;">🐚 Pearl &amp; Bronze</div>
+            <div style="font-size: 11px;">Pearl, mocha &amp; bronze</div>
+          </div>
+          <span class="badge-pill" id="badge-theme-pearl">Select</span>
+        </button>
+
         <button id="theme-card-bluey" type="button" class="theme-option-card tactile-btn" style="background: linear-gradient(135deg, #4da6ff 0%, #93d5ff 55%, #f58b3b 100%); color: #ffffff;" onclick="setTheme('bluey')">
           <div>
             <div style="font-size: 16px; text-shadow: 0 1px 2px rgba(0,0,0,0.35);">🐶 Bluey &amp; Bingo</div>
@@ -1984,6 +2114,9 @@
 
       const THEME_META = {
         liquid: { label: '🪟 Liquid Glass', title: 'Spotto & Car Bingo', sub: 'Liquid Glass • Coastal Highway' },
+        emerald: { label: '💎 Emerald & Gold', title: 'Spotto & Car Bingo', sub: 'Emerald & Gold • Grand Tour' },
+        burgundy: { label: '🌹 Burgundy & Rose Gold', title: 'Spotto & Car Bingo', sub: 'Burgundy & Rose Gold • Grand Tour' },
+        pearl: { label: '🐚 Pearl & Bronze', title: 'Spotto & Car Bingo', sub: 'Pearl & Bronze • Grand Tour' },
         bluey: { label: '🐶 Bluey & Bingo', title: 'Bluey & Bingo Spotto', sub: 'Brisbane Backyard Road-Trip' },
         pokemon: { label: '⚡ Pokémon Pokédex', title: 'Pokédex Car Scanner', sub: 'Gotta Spot ’Em All!' },
         stormtrooper: { label: '🪖 Stormtrooper', title: 'Imperial Patrol HUD', sub: 'Sector Highway Reconnaissance' },
@@ -3317,8 +3450,7 @@
       // 6. MAIN MENU, ROUTE MODAL & PLAYER SETTINGS UI RENDERING
       // =========================================================================
       function applyThemeTokens(themeId) {
-        const valid = ['liquid', 'bluey', 'pokemon', 'stormtrooper', 'facebook', 'preschooler'];
-        const chosen = valid.includes(themeId) ? themeId : 'liquid';
+        const chosen = Object.keys(THEME_META).includes(themeId) ? themeId : 'liquid';
         state.theme = chosen;
         document.documentElement.setAttribute('data-theme', chosen);
         const shell = document.getElementById('app-shell');
@@ -3327,6 +3459,9 @@
         const meta = document.querySelector('meta[name="theme-color"]');
         const colors = {
           liquid: '#0284c7',
+          emerald: '#0a2a22',
+          burgundy: '#330a17',
+          pearl: '#4b382b',
           bluey: '#4da6ff',
           pokemon: '#e3350d',
           stormtrooper: '#0b0d10',
@@ -3340,6 +3475,9 @@
         document.getElementById('brand-sub-text').textContent = info.sub;
         const icons = {
           liquid: '🚗',
+          emerald: '💎',
+          burgundy: '🌹',
+          pearl: '🐚',
           bluey: '🐶',
           pokemon: '⚡',
           stormtrooper: '🪖',
@@ -3363,7 +3501,7 @@
         document.getElementById('btn-modal-mute').textContent =
           vol === 0 ? '🔊 Unmute Sounds & Voice (80%)' : '🔇 Mute All Sounds & Voice';
 
-        ['liquid', 'bluey', 'pokemon', 'stormtrooper', 'facebook', 'preschooler'].forEach((t) => {
+        Object.keys(THEME_META).forEach((t) => {
           const card = document.getElementById(`theme-card-${t}`);
           const badge = document.getElementById(`badge-theme-${t}`);
           const active = state.theme === t;
